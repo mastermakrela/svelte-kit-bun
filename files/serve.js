@@ -900,7 +900,17 @@ export function make_asset_handler({
 			}
 		}
 
-		const body = method === 'HEAD' ? null : serve_file;
-		return new Response(body, { headers });
+		// Bun < 1.5 applies `Range` to an on-disk file body by itself and ignores `If-Range`,
+		// which would mix two versions of the file on the client. A piped stream is sent as it is,
+		// but loses `content-length`, so embedded files, which Bun leaves alone, don't use it
+		const body =
+			range_header &&
+			if_range &&
+			method === 'GET' &&
+			Bun.semver.order(Bun.version, '1.5.0') < 0 &&
+			!Bun.embeddedFiles.length
+				? serve_file.stream().pipeThrough(new TransformStream())
+				: serve_file;
+		return new Response(method === 'HEAD' ? null : body, { headers });
 	};
 }

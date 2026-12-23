@@ -638,6 +638,8 @@ describe('make_asset_handler', () => {
 
 	beforeEach(() => {
 		vi.stubGlobal('Bun', {
+			version: '1.5.0',
+			semver: { order: (a: string, b: string) => a.localeCompare(b) },
 			file: (_path: string) => ({
 				type: 'image/png',
 				slice: (start: number, end: number) =>
