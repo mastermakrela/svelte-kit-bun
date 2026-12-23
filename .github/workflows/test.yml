@@ -22,7 +22,7 @@ jobs:
         # shows up as a failure on the `latest` job rather than breaking a pinned one.
         bun-version: ['1.3.14', '1.4.2', 'latest']
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: oven-sh/setup-bun@v2
         with:
