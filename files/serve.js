@@ -412,7 +412,9 @@ export async function start({
 	/** @type {(request: Request, srv: import('bun').Server<unknown>) => Promise<Response>} */
 	const fetch = async (request, srv) => {
 		try {
-			const url = new URL(request.url);
+			// `request.url` is only a path when the request has no `Host`
+			const url = URL.parse(request.url);
+			if (!url) return bad_origin(`invalid request URL '${request.url}'`);
 			const pathname = decode_pathname(url.pathname);
 
 			// Static assets are a closed set decided at boot — served before origin
@@ -430,9 +432,7 @@ export async function start({
 					port_header
 				});
 			} catch (err) {
-				const message = err instanceof Error ? err.message : String(err);
-				process.stderr.write(`adapter-bun: Could not determine request origin: ${message}\n`);
-				return new Response('Bad Request', { status: 400 });
+				return bad_origin(err instanceof Error ? err.message : String(err));
 			}
 
 			const final_request =
@@ -524,6 +524,12 @@ export async function start({
 	});
 
 	return bun_server;
+}
+
+/** @param {string} reason */
+function bad_origin(reason) {
+	process.stderr.write(`adapter-bun: Could not determine request origin: ${reason}\n`);
+	return new Response('Bad Request', { status: 400 });
 }
 
 /**

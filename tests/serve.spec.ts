@@ -1796,6 +1796,17 @@ describe('start', () => {
 			);
 		});
 
+		test('a request without a Host is a 400', async () => {
+			runtime = await start_runtime();
+
+			// Bun hands over a path-only `url` then, which `new Request()` cannot reproduce
+			const request = { url: '/about', method: 'GET', headers: new Headers() } as Request;
+			const res = await runtime.serve.fetch(request, runtime.srv);
+
+			expect(res.status).toBe(400);
+			expect(runtime.responded).toHaveLength(0);
+		});
+
 		test('SSE responses opt out of proxy buffering', async () => {
 			runtime = await start_runtime({
 				respond: async () =>
