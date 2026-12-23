@@ -684,7 +684,12 @@ export function mime_type(url_path, mime_types) {
  * @returns {string}
  */
 export function relative_pathname(from, to) {
-	const segment = to.replace(/\/$/, '').split('/').at(-1);
+	// `to` is decoded, and a `Location` header can only hold Latin-1 characters; escapes Kit
+	// left in place (`%23`, `%25`) stay as they are
+	const segment = /** @type {string} */ (to.replace(/\/$/, '').split('/').at(-1))
+		.split('%')
+		.map(encodeURI)
+		.join('%');
 
 	// The prefix prevents a colon in the segment from being interpreted as a URL scheme.
 	return from.endsWith('/') ? `../${segment}` : `./${segment}/`;

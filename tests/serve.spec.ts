@@ -254,6 +254,12 @@ describe('relative_pathname', () => {
 		expect(relative_pathname('/a/b/c/', '/a/b/c')).toBe('../c');
 	});
 
+	test('percent-encodes the segment without touching existing escapes', () => {
+		expect(relative_pathname('/日本/', '/日本')).toBe('../%E6%97%A5%E6%9C%AC');
+		expect(relative_pathname('/a b', '/a b/')).toBe('./a%20b/');
+		expect(relative_pathname('/tags/c%23%25/', '/tags/c%23%25')).toBe('../c%23%25');
+	});
+
 	test('result resolves to the target regardless of mount prefix', () => {
 		for (const prefix of ['', '/app', '/deep/mount']) {
 			const resolve = (from: string, to: string) =>
