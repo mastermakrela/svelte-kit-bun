@@ -70,6 +70,10 @@ describe('compiled executable bundling', () => {
 		expect(body).toContain('About (prerendered)');
 	});
 
+	test('is a production build', async () => {
+		expect(await (await fetch(`${base_url}/node-env`)).text()).toBe('production');
+	});
+
 	test('SSR route / renders', async () => {
 		const res = await fetch(`${base_url}/`);
 		expect(res.status).toBe(200);

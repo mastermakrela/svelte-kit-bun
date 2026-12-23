@@ -264,6 +264,11 @@ export default function plugin(opts = {}) {
 						entrypoints: [`${out}/entry.js`],
 						compile: compile_opts,
 						target: 'bun',
+						// Bun inlines the `NODE_ENV` its own process started with, or "development",
+						// and does not see the "production" that `vite build` sets
+						define: {
+							'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV ?? 'production')
+						},
 						// by default Bun rejects instead of returning the logs reported below
 						throw: false
 					});

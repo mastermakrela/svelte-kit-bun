@@ -78,6 +78,8 @@ export function build_fixture({
 			stdio: 'inherit',
 			env: {
 				...process.env,
+				// Vitest sets it to `test`; a normal `bun run build` starts without one
+				NODE_ENV: undefined,
 				ADAPTER_BUN_OUT: out,
 				ADAPTER_BUN_COMPILE: String(compile),
 				ADAPTER_BUN_PRECOMPRESS: String(precompress),
