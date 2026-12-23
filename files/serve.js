@@ -288,7 +288,8 @@ export function create_file_map({ app_path, mime_types, client_assets, prerender
 	 */
 	const to_asset = (key, raw) => ({
 		...raw,
-		type: mime_type(key, mime_types),
+		// not from `key`: a prerendered page at `/docs/config.json` is an HTML file
+		type: mime_type(raw.file, mime_types),
 		cache_control: key.startsWith(immutable_prefix) ? IMMUTABLE_CACHE_CONTROL : undefined
 	});
 
@@ -707,12 +708,12 @@ export function decode_pathname(pathname) {
  * in which case `Bun.file(...).type` is used as the fallback. Text and JSON types are
  * declared UTF-8, as upstream adapter-bun's `Bun.file(...).type` does for the common ones.
  *
- * @param {string} url_path
+ * @param {string} path
  * @param {Record<string, string>} mime_types  `builder.mimeTypes`
  * @returns {string | undefined}
  */
-export function mime_type(url_path, mime_types) {
-	const filename = url_path.slice(url_path.lastIndexOf('/') + 1);
+export function mime_type(path, mime_types) {
+	const filename = path.slice(path.lastIndexOf('/') + 1);
 	const dot = filename.lastIndexOf('.');
 	if (dot === -1) return undefined;
 

@@ -1252,6 +1252,17 @@ describe('create_file_map', () => {
 		expect(files.get('/docs')).toEqual({ location: './docs/' });
 	});
 
+	test('a prerendered page whose path looks like another file type is still HTML', () => {
+		const files = create_file_map({
+			app_path: '_app',
+			mime_types: { '.html': 'text/html', '.json': 'application/json' },
+			client_assets: {},
+			prerendered_assets: { '/docs/config.json': built_asset('/bunfs/config.json.html') }
+		});
+
+		expect(files.get('/docs/config.json')).toMatchObject({ type: 'text/html;charset=utf-8' });
+	});
+
 	test('a client asset at the inverted path wins over the redirect', () => {
 		const files = create_file_map({
 			...base_opts,
