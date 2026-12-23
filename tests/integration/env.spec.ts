@@ -252,7 +252,10 @@ describe('idle timeout semantics', () => {
 		let base_url = '';
 
 		beforeAll(async () => {
-			({ base_url, server } = await start_app(['bun', entry], { label: 'edge-cases' }));
+			({ base_url, server } = await start_app(['bun', entry], {
+				env: { BODY_SIZE_LIMIT: '10' },
+				label: 'edge-cases'
+			}));
 		}, 60_000);
 		afterAll(() => stop_app(server));
 
@@ -272,6 +275,23 @@ describe('idle timeout semantics', () => {
 			});
 			expect(res.status).toBe(200);
 			expect(res.headers.get('content-range')).toBeNull();
+		});
+
+		test('BODY_SIZE_LIMIT applies with and without a Content-Length', async () => {
+			const post = (body: string, chunked: boolean) =>
+				fetch(`${base_url}/echo`, {
+					method: 'POST',
+					headers: { 'content-type': 'application/octet-stream' },
+					body: chunked ? new Blob([body]).stream() : body,
+					duplex: 'half'
+				} as RequestInit);
+
+			for (const chunked of [false, true]) {
+				const ok = await post('small', chunked);
+				expect(ok.status, `chunked: ${chunked}`).toBe(200);
+				expect(await ok.text()).toBe('small');
+				expect((await post('more than ten', chunked)).status, `chunked: ${chunked}`).toBe(413);
+			}
 		});
 
 		test('a request without a Host is a 400', async () => {

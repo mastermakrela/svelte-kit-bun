@@ -409,6 +409,10 @@ export async function start({
 		);
 	}
 
+	// Bun < 1.4 stops applying `maxRequestBodySize` to a chunked body once the request is
+	// copied onto the public origin below
+	const limit_chunked = Bun.semver.order(Bun.version, '1.4.0') < 0;
+
 	/** @type {(request: Request, srv: import('bun').Server<unknown>) => Promise<Response>} */
 	const fetch = async (request, srv) => {
 		try {
@@ -435,16 +439,29 @@ export async function start({
 				return bad_origin(err instanceof Error ? err.message : String(err));
 			}
 
-			const final_request =
+			let final_request =
 				url.origin === effective_origin
 					? request
 					: new Request(`${effective_origin}${url.pathname}${url.search}`, request);
+
+			let too_large = false;
+			if (limit_chunked && final_request.body && !request.headers.has('content-length')) {
+				final_request = new Request(
+					final_request,
+					/** @type {RequestInit} */ ({
+						body: limit_body(final_request.body, body_size_limit, () => (too_large = true)),
+						duplex: 'half'
+					})
+				);
+			}
 
 			const response = await server.respond(final_request, {
 				platform: { server: srv },
 				getClientAddress: () =>
 					get_client_address(request, srv, address_header, xff_depth, env_prefix)
 			});
+
+			if (too_large) return new Response('Payload Too Large', { status: 413 });
 
 			// Reverse proxies such as nginx buffer responses by default (ignoring
 			// `cache-control`), which breaks streaming responses like server-sent events.
@@ -524,6 +541,31 @@ export async function start({
 	});
 
 	return bun_server;
+}
+
+/**
+ * Pass a request body through, failing it once it turns out larger than `limit` bytes.
+ *
+ * @param {ReadableStream<Uint8Array>} body
+ * @param {number} limit
+ * @param {() => void} on_exceeded
+ * @returns {ReadableStream<Uint8Array>}
+ */
+function limit_body(body, limit, on_exceeded) {
+	let size = 0;
+	return body.pipeThrough(
+		new TransformStream({
+			transform(chunk, controller) {
+				size += chunk.byteLength;
+				if (size > limit) {
+					on_exceeded();
+					controller.error(new Error(`Request body exceeded ${limit} bytes`));
+				} else {
+					controller.enqueue(chunk);
+				}
+			}
+		})
+	);
 }
 
 /** @param {string} reason */

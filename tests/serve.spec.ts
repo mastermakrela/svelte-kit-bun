@@ -1334,6 +1334,8 @@ describe('start', () => {
 		const serve_called = new Promise<ServeOptions>((resolve) => (resolve_serve = resolve));
 
 		vi.stubGlobal('Bun', {
+			version: '1.5.0',
+			semver: { order: (a: string, b: string) => a.localeCompare(b) },
 			// no `size` here: `make_asset_handler` now uses the baked-in `size` from the
 			// table entry, not `Bun.file(...).size`
 			file: (path: string) => ({
