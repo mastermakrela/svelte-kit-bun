@@ -617,9 +617,11 @@ export function resolve_origin(
 		}
 	}
 
+	// the host keeps the port the browser sent; PORT_HEADER only fills in a missing one
+	const authority = port && !/:\d*$/.test(host) ? `${host}:${port}` : host;
 	// parsed here, inside the caller's 400 handling, so e.g. a port above 65535 is a bad
 	// request; `.origin` also canonicalizes case and default ports for the caller's comparison
-	return new URL(port ? `${protocol}://${host}:${port}` : `${protocol}://${host}`).origin;
+	return new URL(`${protocol}://${authority}`).origin;
 }
 
 /**

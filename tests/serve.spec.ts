@@ -395,6 +395,21 @@ describe('resolve_origin', () => {
 		).toBe('https://example.com:8443');
 	});
 
+	test.each([
+		['example.com:8443', 'https://example.com:8443'],
+		['[::1]:8443', 'https://[::1]:8443'],
+		['[::1]', 'https://[::1]:9000']
+	])('port_header only fills in a port that %s lacks', (host, expected) => {
+		const req = make_request({ 'x-forwarded-host': host, 'x-forwarded-port': '9000' });
+		expect(
+			resolve_origin(req, new URL(req.url), {
+				...base_cfg,
+				host_header: 'x-forwarded-host',
+				port_header: 'x-forwarded-port'
+			})
+		).toBe(expected);
+	});
+
 	test('falls back to url.host when host_header absent', () => {
 		const req = make_request({ 'x-forwarded-proto': 'https' });
 		const url = new URL(req.url);
@@ -445,7 +460,7 @@ describe('resolve_origin', () => {
 	);
 
 	test('throws when the resulting origin cannot be parsed', () => {
-		const req = make_request({ 'x-forwarded-port': '99999' });
+		const req = new Request('http://localhost/path', { headers: { 'x-forwarded-port': '99999' } });
 		const url = new URL(req.url);
 		expect(() =>
 			resolve_origin(req, url, { ...base_cfg, port_header: 'x-forwarded-port' })
