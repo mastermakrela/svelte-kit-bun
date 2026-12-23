@@ -62,6 +62,7 @@ interface BunBuildCall {
 	entrypoints: string[];
 	compile: { outfile: string; target?: string; windows?: Record<string, unknown> };
 	target: string;
+	throw?: boolean;
 	/** contents of `entrypoints[0]` at the time the build was requested */
 	entry_source?: string;
 }
@@ -114,6 +115,9 @@ function create_bun_mock(cwd: string, options: { build_success?: boolean } = {})
 					// simulate `--compile` writing the executable to disk
 					mkdirSync(dirname(compiled_path), { recursive: true });
 					writeFileSync(compiled_path, Buffer.from('FAKE_COMPILED_EXECUTABLE'));
+				}
+				if (!build_success && opts.throw !== false) {
+					throw new AggregateError([new Error('mock build failure')], 'Bundle failed');
 				}
 				return {
 					success: build_success,

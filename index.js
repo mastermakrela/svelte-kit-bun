@@ -263,14 +263,14 @@ export default function plugin(opts = {}) {
 					const result = await Bun.build({
 						entrypoints: [`${out}/entry.js`],
 						compile: compile_opts,
-						target: 'bun'
+						target: 'bun',
+						// by default Bun rejects instead of returning the logs reported below
+						throw: false
 					});
 
 					if (!result.success) {
 						for (const msg of result.logs) {
-							builder.log.error(
-								typeof msg === 'string' ? msg : (msg?.message ?? JSON.stringify(msg))
-							);
+							builder.log.error(msg.message);
 						}
 						throw new Error(
 							`@sveltejs/adapter-bun: Bun.build --compile failed${target ? ` for ${target}` : ''}`
