@@ -262,7 +262,7 @@ let tmp_cwd: string;
 let original_cwd: string;
 
 beforeEach(() => {
-	tmp_cwd = mkdtempSync(join(tmpdir(), 'adapter-bun-test-'));
+	tmp_cwd = mkdtempSync(join(tmpdir(), 'svelte-kit-bun-test-'));
 	original_cwd = process.cwd();
 	process.chdir(tmp_cwd);
 });
@@ -281,7 +281,7 @@ afterEach(() => {
 describe('plugin metadata', () => {
 	test('exposes name', () => {
 		const p = plugin();
-		expect(p.name).toBe('@sveltejs/adapter-bun');
+		expect(p.name).toBe('svelte-kit-bun');
 	});
 
 	test('supports.read returns true', () => {

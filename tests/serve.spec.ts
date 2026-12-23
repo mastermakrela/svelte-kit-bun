@@ -49,7 +49,7 @@ describe('validate_env', () => {
 
 	test.each([...UNSUPPORTED_ENV_VARS.keys()])('rejects prefixed %s with an explanation', (name) => {
 		expect(() => validate_env({ [`MY_APP_${name}`]: '1' }, 'MY_APP_', noop)).toThrow(
-			new RegExp(`MY_APP_${name} is not supported by @sveltejs/adapter-bun`)
+			new RegExp(`MY_APP_${name} is not supported by svelte-kit-bun`)
 		);
 	});
 
@@ -301,7 +301,7 @@ describe('remove_stale_socket', () => {
 	let dir = '';
 
 	beforeEach(() => {
-		dir = mkdtempSync(join(tmpdir(), 'adapter-bun-socket-'));
+		dir = mkdtempSync(join(tmpdir(), 'svelte-kit-bun-socket-'));
 	});
 
 	afterEach(() => {
@@ -1809,7 +1809,7 @@ describe('start', () => {
 			expect(res.status).toBe(400);
 			expect(runtime.responded).toHaveLength(0);
 			expect(calls).toContainEqual(
-				expect.stringMatching(/^adapter-bun: Could not determine request origin: /)
+				expect.stringMatching(/^svelte-kit-bun: Could not determine request origin: /)
 			);
 		});
 
@@ -1941,7 +1941,7 @@ describe('start', () => {
 
 	describe('SOCKET_PATH', () => {
 		test('binds Bun.serve to the unix socket instead of host/port', async () => {
-			vi.stubEnv('SOCKET_PATH', '/tmp/adapter-bun-test.sock');
+			vi.stubEnv('SOCKET_PATH', '/tmp/svelte-kit-bun-test.sock');
 			vi.stubEnv('CONNECTION_IDLE_TIMEOUT', '7');
 			runtime = await start_runtime();
 
@@ -1953,7 +1953,7 @@ describe('start', () => {
 				port?: number;
 				idleTimeout?: number;
 			};
-			expect(serve.unix).toBe('/tmp/adapter-bun-test.sock');
+			expect(serve.unix).toBe('/tmp/svelte-kit-bun-test.sock');
 			expect(serve.hostname).toBeUndefined();
 			expect(serve.port).toBeUndefined();
 			expect(serve.idleTimeout).toBe(7);

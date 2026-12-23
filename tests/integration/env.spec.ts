@@ -372,7 +372,7 @@ describe('idle timeout semantics', () => {
 		let dir = '';
 
 		beforeAll(() => {
-			dir = mkdtempSync(join(tmpdir(), 'adapter-bun-socket-'));
+			dir = mkdtempSync(join(tmpdir(), 'svelte-kit-bun-socket-'));
 		});
 
 		afterAll(() => {
