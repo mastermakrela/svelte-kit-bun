@@ -80,6 +80,13 @@ describe('compiled executable bundling', () => {
 		expect(res.headers.get('content-type')).toMatch(/text\/html/);
 	});
 
+	test('the service worker is bundled and served', async () => {
+		const res = await fetch(`${base_url}/service-worker.js`);
+		expect(res.status).toBe(200);
+		expect(res.headers.get('content-type')).toMatch(/javascript/);
+		expect(res.headers.get('cache-control')).toBeNull();
+	});
+
 	test('static/favicon.png is bundled and served with image/png', async () => {
 		const on_disk = readFileSync(join(fixture, 'static/favicon.png'));
 		const res = await fetch(`${base_url}/favicon.png`);
