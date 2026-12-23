@@ -871,7 +871,8 @@ export function make_asset_handler({
 		// a stale `If-Range` validator means the client's partial copy is of an older
 		// representation, so it gets the whole current one instead of a range
 		const if_range = request.headers.get('if-range');
-		if (range_header && (!if_range || if_range === serve_etag)) {
+		// RFC 9110 §14.2: only GET defines range handling
+		if (method === 'GET' && range_header && (!if_range || if_range === serve_etag)) {
 			const match = /^bytes=(\d*)-(\d*)$/.exec(range_header);
 
 			if (match && (match[1] || match[2])) {
@@ -895,8 +896,7 @@ export function make_asset_handler({
 
 				headers['content-range'] = `bytes ${start}-${end}/${serve_size}`;
 				headers['content-length'] = String(end - start + 1);
-				const body = method === 'HEAD' ? null : serve_file.slice(start, end + 1);
-				return new Response(body, { status: 206, headers });
+				return new Response(serve_file.slice(start, end + 1), { status: 206, headers });
 			}
 		}
 

@@ -812,7 +812,7 @@ describe('make_asset_handler', () => {
 		).toBeNull();
 	});
 
-	test('HEAD with valid Range returns 206 with null body', () => {
+	test('HEAD ignores Range', () => {
 		const handler = make_asset_handler(asset());
 		const res = handler(
 			new Request('http://localhost/favicon.png', {
@@ -820,7 +820,9 @@ describe('make_asset_handler', () => {
 				headers: { range: 'bytes=0-99' }
 			})
 		);
-		expect(res.status).toBe(206);
+		expect(res.status).toBe(200);
+		expect(res.headers.get('content-length')).toBe(String(FILE_SIZE));
+		expect(res.headers.get('content-range')).toBeNull();
 		expect(res.body).toBeNull();
 	});
 
