@@ -44,18 +44,18 @@
 		"format": "oxfmt --write ."
 	},
 	"devDependencies": {
-		"@sveltejs/kit": "^3.0.0",
-		"@types/bun": "^1.4.2",
-		"@types/node": "^26.6.2",
-		"oxfmt": "^0.70.0",
-		"oxlint": "^1.85.0",
-		"typescript": "^6.0.3",
-		"vitest": "^5.0.1"
+		"@sveltejs/kit": "^3.5.3",
+		"@types/bun": "^1.5.0",
+		"@types/node": "^26.6.12",
+		"oxfmt": "^0.84.0",
+		"oxlint": "^1.99.0",
+		"typescript": "^7.1.2",
+		"vitest": "^5.1.2"
 	},
 	"peerDependencies": {
 		"@sveltejs/kit": "^3.0.0"
 	},
 	"dependencies": {
-		"resedit": "^3.1.0"
+		"resedit": "^3.1.1"
 	}
 }

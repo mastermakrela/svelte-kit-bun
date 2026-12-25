@@ -1,4 +1,4 @@
-import { closeSync, fstatSync, mkdirSync, openSync, readSync, rmSync, statSync } from 'node:fs';
+import { closeSync, fstatSync, openSync, readSync, rmSync, statSync } from 'node:fs';
 import { basename } from 'node:path';
 import { createHash } from 'node:crypto';
 import { generate_entry } from './src/codegen.js';
@@ -92,10 +92,7 @@ export default function plugin(opts = {}) {
 				);
 			}
 
-			const tmp = builder.getBuildDirectory('adapter-bun');
 			rmSync(out, { force: true, recursive: true });
-			rmSync(tmp, { force: true, recursive: true });
-			mkdirSync(tmp, { recursive: true });
 
 			const base = builder.config.paths.base;
 
@@ -266,14 +263,19 @@ export default function plugin(opts = {}) {
 					const result = await Bun.build({
 						entrypoints: [`${out}/entry.js`],
 						compile: compile_opts,
-						target: 'bun'
+						target: 'bun',
+						// Bun inlines the `NODE_ENV` its own process started with, or "development",
+						// and does not see the "production" that `vite build` sets
+						define: {
+							'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV ?? 'production')
+						},
+						// by default Bun rejects instead of returning the logs reported below
+						throw: false
 					});
 
 					if (!result.success) {
 						for (const msg of result.logs) {
-							builder.log.error(
-								typeof msg === 'string' ? msg : (msg?.message ?? JSON.stringify(msg))
-							);
+							builder.log.error(msg.message);
 						}
 						throw new Error(
 							`@sveltejs/adapter-bun: Bun.build --compile failed${target ? ` for ${target}` : ''}`

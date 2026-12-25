@@ -1,11 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { spawn } from 'node:child_process';
 import http from 'node:http';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { connect } from 'node:net';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
 	build_fixture,
+	fixture,
 	start_app,
 	stop_app,
 	free_port,
@@ -38,6 +40,19 @@ function fresh_get(
 				res.on('error', reject);
 			})
 			.on('error', reject);
+	});
+}
+
+/** Send a request no HTTP client would produce and return the status line of the response. */
+function raw_status_line(url: string, request: string): Promise<string> {
+	return new Promise((resolve, reject) => {
+		const { hostname, port } = new URL(url);
+		const socket = connect(Number(port), hostname, () => socket.write(request));
+		socket.once('data', (data) => {
+			resolve(data.toString().split('\r\n')[0]);
+			socket.destroy();
+		});
+		socket.on('error', reject);
 	});
 }
 
@@ -230,6 +245,49 @@ describe('idle timeout semantics', () => {
 
 		expect(code).not.toBe(0);
 		expect(stderr).toMatch(pattern);
+	});
+
+	describe('request edge cases', () => {
+		let server: SpawnedServer | null = null;
+		let base_url = '';
+
+		beforeAll(async () => {
+			({ base_url, server } = await start_app(['bun', entry], {
+				env: { BODY_SIZE_LIMIT: '10' },
+				label: 'edge-cases'
+			}));
+		}, 60_000);
+		afterAll(() => stop_app(server));
+
+		// Bun < 1.5 applies `Range` to on-disk files itself, so this needs a `compile: false` build
+		test('a stale If-Range gets the whole file', async () => {
+			const res = await fetch(`${base_url}/hello.txt`, {
+				headers: { range: 'bytes=0-3', 'if-range': '"stale"', 'accept-encoding': 'identity' }
+			});
+			expect(res.status).toBe(200);
+			expect(await res.text()).toBe(readFileSync(join(fixture, 'static/hello.txt'), 'utf8'));
+		});
+
+		test('BODY_SIZE_LIMIT applies with and without a Content-Length', async () => {
+			const post = (body: string, chunked: boolean) =>
+				fetch(`${base_url}/echo`, {
+					method: 'POST',
+					headers: { 'content-type': 'application/octet-stream' },
+					body: chunked ? new Blob([body]).stream() : body,
+					duplex: 'half'
+				} as RequestInit);
+
+			for (const chunked of [false, true]) {
+				const ok = await post('small', chunked);
+				expect(ok.status, `chunked: ${chunked}`).toBe(200);
+				expect(await ok.text()).toBe('small');
+				expect((await post('more than ten', chunked)).status, `chunked: ${chunked}`).toBe(413);
+			}
+		});
+
+		test('a request without a Host is a 400', async () => {
+			expect(await raw_status_line(base_url, 'GET / HTTP/1.0\r\n\r\n')).toMatch(/ 400 /);
+		});
 	});
 
 	test('PORT=0 logs the port the OS actually assigned', async () => {

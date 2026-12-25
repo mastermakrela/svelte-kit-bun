@@ -70,10 +70,21 @@ describe('compiled executable bundling', () => {
 		expect(body).toContain('About (prerendered)');
 	});
 
+	test('is a production build', async () => {
+		expect(await (await fetch(`${base_url}/node-env`)).text()).toBe('production');
+	});
+
 	test('SSR route / renders', async () => {
 		const res = await fetch(`${base_url}/`);
 		expect(res.status).toBe(200);
 		expect(res.headers.get('content-type')).toMatch(/text\/html/);
+	});
+
+	test('the service worker is bundled and served', async () => {
+		const res = await fetch(`${base_url}/service-worker.js`);
+		expect(res.status).toBe(200);
+		expect(res.headers.get('content-type')).toMatch(/javascript/);
+		expect(res.headers.get('cache-control')).toBeNull();
 	});
 
 	test('static/favicon.png is bundled and served with image/png', async () => {

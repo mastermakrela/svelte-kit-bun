@@ -138,7 +138,7 @@ describe('read_config', () => {
 		);
 	});
 
-	test.each(['abc', '-1', '70000', '1.5'])('rejects PORT=%s', (value) => {
+	test.each(['abc', '-1', '70000', '1.5', ' '])('rejects PORT=%s', (value) => {
 		expect(() => read_config({ PORT: value }, '', noop)).toThrow(
 			/PORT must be an integer between 0 and 65535/
 		);
@@ -254,6 +254,12 @@ describe('relative_pathname', () => {
 		expect(relative_pathname('/a/b/c/', '/a/b/c')).toBe('../c');
 	});
 
+	test('percent-encodes the segment without touching existing escapes', () => {
+		expect(relative_pathname('/日本/', '/日本')).toBe('../%E6%97%A5%E6%9C%AC');
+		expect(relative_pathname('/a b', '/a b/')).toBe('./a%20b/');
+		expect(relative_pathname('/tags/c%23%25/', '/tags/c%23%25')).toBe('../c%23%25');
+	});
+
 	test('result resolves to the target regardless of mount prefix', () => {
 		for (const prefix of ['', '/app', '/deep/mount']) {
 			const resolve = (from: string, to: string) =>
@@ -279,7 +285,7 @@ describe('parse_as_bytes', () => {
 		expect(parse_as_bytes(input, 'BODY_SIZE_LIMIT')).toBe(expected);
 	});
 
-	test.each(['abc', '-1', '-1K', 'Kabc', '1.2.3', '-Infinity'] as const)(
+	test.each(['abc', '-1', '-1K', 'Kabc', '1.2.3', '-Infinity', '', 'K', ' '] as const)(
 		'throws on invalid input: %s',
 		(input) => {
 			expect(() => parse_as_bytes(input, 'BODY_SIZE_LIMIT')).toThrow(/BODY_SIZE_LIMIT must be/);
@@ -395,6 +401,21 @@ describe('resolve_origin', () => {
 		).toBe('https://example.com:8443');
 	});
 
+	test.each([
+		['example.com:8443', 'https://example.com:8443'],
+		['[::1]:8443', 'https://[::1]:8443'],
+		['[::1]', 'https://[::1]:9000']
+	])('port_header only fills in a port that %s lacks', (host, expected) => {
+		const req = make_request({ 'x-forwarded-host': host, 'x-forwarded-port': '9000' });
+		expect(
+			resolve_origin(req, new URL(req.url), {
+				...base_cfg,
+				host_header: 'x-forwarded-host',
+				port_header: 'x-forwarded-port'
+			})
+		).toBe(expected);
+	});
+
 	test('falls back to url.host when host_header absent', () => {
 		const req = make_request({ 'x-forwarded-proto': 'https' });
 		const url = new URL(req.url);
@@ -445,7 +466,7 @@ describe('resolve_origin', () => {
 	);
 
 	test('throws when the resulting origin cannot be parsed', () => {
-		const req = make_request({ 'x-forwarded-port': '99999' });
+		const req = new Request('http://localhost/path', { headers: { 'x-forwarded-port': '99999' } });
 		const url = new URL(req.url);
 		expect(() =>
 			resolve_origin(req, url, { ...base_cfg, port_header: 'x-forwarded-port' })
@@ -617,6 +638,8 @@ describe('make_asset_handler', () => {
 
 	beforeEach(() => {
 		vi.stubGlobal('Bun', {
+			version: '1.5.0',
+			semver: { order: (a: string, b: string) => a.localeCompare(b) },
 			file: (_path: string) => ({
 				type: 'image/png',
 				slice: (start: number, end: number) =>
@@ -791,7 +814,7 @@ describe('make_asset_handler', () => {
 		).toBeNull();
 	});
 
-	test('HEAD with valid Range returns 206 with null body', () => {
+	test('HEAD ignores Range', () => {
 		const handler = make_asset_handler(asset());
 		const res = handler(
 			new Request('http://localhost/favicon.png', {
@@ -799,7 +822,9 @@ describe('make_asset_handler', () => {
 				headers: { range: 'bytes=0-99' }
 			})
 		);
-		expect(res.status).toBe(206);
+		expect(res.status).toBe(200);
+		expect(res.headers.get('content-length')).toBe(String(FILE_SIZE));
+		expect(res.headers.get('content-range')).toBeNull();
 		expect(res.body).toBeNull();
 	});
 
@@ -1227,6 +1252,17 @@ describe('create_file_map', () => {
 		expect(files.get('/docs')).toEqual({ location: './docs/' });
 	});
 
+	test('a prerendered page whose path looks like another file type is still HTML', () => {
+		const files = create_file_map({
+			...base_opts,
+			mime_types: { '.html': 'text/html', '.json': 'application/json' },
+			client_assets: {},
+			prerendered_assets: { '/docs/config.json': built_asset('/bunfs/config.json.html') }
+		});
+
+		expect(files.get('/docs/config.json')).toMatchObject({ type: 'text/html;charset=utf-8' });
+	});
+
 	test('a client asset at the inverted path wins over the redirect', () => {
 		const files = create_file_map({
 			...base_opts,
@@ -1309,6 +1345,8 @@ describe('start', () => {
 		const serve_called = new Promise<ServeOptions>((resolve) => (resolve_serve = resolve));
 
 		vi.stubGlobal('Bun', {
+			version: '1.5.0',
+			semver: { order: (a: string, b: string) => a.localeCompare(b) },
 			// no `size` here: `make_asset_handler` now uses the baked-in `size` from the
 			// table entry, not `Bun.file(...).size`
 			file: (path: string) => ({

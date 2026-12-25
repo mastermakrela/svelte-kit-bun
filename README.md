@@ -1,10 +1,12 @@
-# @sveltejs/adapter-bun
+# svelte-kit-bun
 
 **Experimental.** Adapter for SvelteKit apps that compiles the app into a [Bun single-file executable](https://bun.com/docs/bundler/executables). All static, prerendered, and server assets are embedded into the binary — the resulting file runs standalone with no external dependencies.
 
+This is a community package, not the official [`@sveltejs/adapter-bun`](https://svelte.dev/docs/kit/adapter-bun), although its log messages still use that name.
+
 ## Requirements
 
-- [Bun](https://bun.com/) >= 1.2.17 — the build and the resulting binary both run under Bun.
+- [Bun](https://bun.com/) >= 1.3.13 — the build and the resulting binary both run under Bun. With an older version the SvelteKit 3 build stops after `Analysing routes` and exits without an error or an app.
 - SvelteKit 3 (`@sveltejs/kit@^3.0.0`). This release line (`0.7`) uses the Kit 3 adapter API (`builder.generateServerInstance`, `builder.createInstrumentationInitializer`, `paths.origin`) and does not work with SvelteKit 2.
 
 | SvelteKit | svelte-kit-bun | install                         |
@@ -18,7 +20,9 @@ This mirrors upstream's `@sveltejs/adapter-node@6` (Kit 3) / `@5` (Kit 2) split.
 
 - **No native (N-API) modules in single-file mode.** Packages that ship `.node` addons (`sharp`, `better-sqlite3`, `argon2`, `canvas`, etc.) cannot be embedded in the executable. WASM works. Native addons _do_ work if you set `compile: false`.
 - **Read-only filesystem (single-file mode).** Embedded assets live in Bun's `$bunfs`, which is read-only. Persist any user data outside the binary.
-- **Not yet supported:** service worker embedding, socket activation.
+- **TypeScript 7 does not work yet.** SvelteKit 3.5 and newer call its API during the build, and that API [does not run under Bun](https://github.com/microsoft/TypeScript/issues/64387) (`undefined is not an object (evaluating 'stdout._handle.fd')`). Keep `typescript@6` in the app until that is fixed.
+- **`NODE_ENV` is fixed at build time (single-file mode).** `process.env.NODE_ENV` is replaced with the value the build ran with, normally `production`.
+- **Not yet supported:** socket activation.
 
 ## Usage
 
@@ -55,7 +59,11 @@ Set `compile: false` to emit `build/entry.js` and the asset tree without produci
 adapter({ compile: false });
 ```
 
-Then run `bun run build/entry.js`. This keeps native addons working and makes iteration faster at the cost of shipping Bun alongside the app.
+Then run `bun run build/entry.js`. This keeps native addons working and makes iteration faster at the cost of shipping Bun alongside the app. The output is not bundled with its dependencies: deploy it together with `node_modules`, including `@sveltejs/kit` and `svelte`.
+
+### Accessing the Bun server
+
+`event.platform.server` is the [`Bun.serve` instance](https://bun.com/docs/api/http) handling the request. Install `@types/bun` to have it typed; without it, it is `any`.
 
 ### Precompression
 
@@ -80,7 +88,7 @@ The built app reads exactly these variables at startup — nothing else. An empt
 | `XFF_DEPTH`               | `1`       | How many trusted proxies sit in front of the app, counted from the right of `X-Forwarded-For`.                                                         |
 | `PROTOCOL_HEADER`         | —         | Header carrying the forwarded protocol, e.g. `X-Forwarded-Proto`. Without it, the derived origin defaults to `https`.                                  |
 | `HOST_HEADER`             | —         | Header carrying the forwarded host, e.g. `X-Forwarded-Host`.                                                                                           |
-| `PORT_HEADER`             | —         | Header carrying the forwarded port, e.g. `X-Forwarded-Port`.                                                                                           |
+| `PORT_HEADER`             | —         | Header carrying the forwarded port, e.g. `X-Forwarded-Port`. Only used when the host has no port of its own.                                           |
 | `BODY_SIZE_LIMIT`         | `512K`    | Maximum request body size; a number of bytes, optionally suffixed with `K`, `M` or `G`, or `Infinity` for no limit.                                    |
 | `SHUTDOWN_TIMEOUT`        | `30`      | Seconds to wait for in-flight requests to finish after `SIGTERM`/`SIGINT` before connections are closed forcibly.                                      |
 | `CONNECTION_IDLE_TIMEOUT` | `0`       | Seconds `Bun.serve` lets a connection sit idle before closing it; `0` disables the timeout, the maximum is `255`. See [Idle timeouts](#idle-timeouts). |
@@ -121,9 +129,9 @@ sveltekit({
 });
 ```
 
-There is no `ORIGIN` environment variable (SvelteKit 3 removed it from the adapter contract). When `paths.origin` is not set, the origin is always derived from the incoming request, corrected by the `PROTOCOL_HEADER`, `HOST_HEADER`, and `PORT_HEADER` environment variables when running behind a reverse proxy. An unconfigured `PROTOCOL_HEADER` (or one absent from a given request) defaults the derived protocol to `https`, since an app without that header configured is assumed to sit behind a TLS-terminating proxy rather than to be served over plain `http`.
+There is no `ORIGIN` environment variable. When `paths.origin` is not set, the origin is always derived from the incoming request, corrected by the `PROTOCOL_HEADER`, `HOST_HEADER`, and `PORT_HEADER` environment variables when running behind a reverse proxy. An unconfigured `PROTOCOL_HEADER` (or one absent from a given request) defaults the derived protocol to `https`, since an app without that header configured is assumed to sit behind a TLS-terminating proxy rather than to be served over plain `http`.
 
-A malformed or ambiguous proxy header — a `PROTOCOL_HEADER` value other than `http` or `https`, a `HOST_HEADER` value that is more than a bare `host[:port]` (a `/`, `?`, `#`, `@` or `\`), a non-numeric `PORT_HEADER` value, a combination that doesn't parse as an origin (e.g. a port above 65535), or a comma-joined value for any of `PROTOCOL_HEADER`/`HOST_HEADER`/`PORT_HEADER` (each expects exactly one value; Bun already joins a repeated header with `, `) — fails the request with `400 Bad Request` and logs `Could not determine request origin: …` to stderr, rather than falling through to a generic `500`.
+A malformed or ambiguous proxy header — a `PROTOCOL_HEADER` value other than `http` or `https`, a `HOST_HEADER` value that is more than a bare `host[:port]` (a `/`, `?`, `#`, `@` or `\`), a non-numeric `PORT_HEADER` value, a combination that doesn't parse as an origin (e.g. a port above 65535), or a comma-joined value for any of `PROTOCOL_HEADER`/`HOST_HEADER`/`PORT_HEADER` (each expects exactly one value; Bun already joins a repeated header with `, `) — or a request without a `Host` header fails with `400 Bad Request` and logs `Could not determine request origin: …` to stderr, rather than falling through to a generic `500`.
 
 ### Server instrumentation
 
@@ -151,7 +159,7 @@ Embedded assets are served with the same semantics as `@sveltejs/adapter-node`:
 - Hashed client build output under `/{appPath}/immutable/` is served with `cache-control: public,max-age=31536000,immutable`. Other assets (e.g. `_app/version.json`, files from `static/`) are not.
 - Every static response carries an `ETag` (sha256/base64url hash of the file contents) and a `Last-Modified` (the file's mtime in the build output), both recorded at build time. A matching `If-None-Match` (exact, weak `W/"..."`, or `*`), or — only when no `If-None-Match` is sent, per RFC 9110 — an `If-Modified-Since` at or after `Last-Modified`, returns `304 Not Modified` with only the `etag`, `last-modified` and `cache-control` headers.
 - When `precompress` produced a gzip/brotli variant for an asset (see [Precompression](#precompression)), the response negotiates `Accept-Encoding` (brotli preferred over gzip, `q` values honored, `*` as a fallback weight): a chosen variant is served with `content-encoding: gzip`/`br`, its own size, and an etag suffixed `.gz`/`.br`; the response also carries `Vary: Accept-Encoding`. Range and conditional (`If-None-Match`/`If-Range`) requests apply to whichever representation — raw or variant — was negotiated.
-- `Range` requests are supported: `bytes=start-end`, an open-ended `bytes=start-`, and a suffix `bytes=-N` are all honored; an `end` past the end of the file is clamped to `size - 1` rather than rejected; a `Range` with neither bound (`bytes=-`) is ignored and falls through to a full response; `start >= size` or `start > end` returns `416 Range Not Satisfiable` with `content-range: bytes */size`. `If-Range` is honored — the range is only served when `If-Range` is absent or matches the current `ETag`; otherwise the full current representation is returned.
+- `Range` is supported on `GET` requests and ignored on `HEAD`: `bytes=start-end`, an open-ended `bytes=start-`, and a suffix `bytes=-N` are all honored; an `end` past the end of the file is clamped to `size - 1` rather than rejected; a `Range` with neither bound (`bytes=-`) is ignored and falls through to a full response; `start >= size` or `start > end` returns `416 Range Not Satisfiable` with `content-range: bytes */size`. `If-Range` is honored — the range is only served when `If-Range` is absent or matches the current `ETag`; otherwise the full current representation is returned.
 - Every method other than `GET`/`HEAD` — including `OPTIONS` — gets `405 Method Not Allowed` with `allow: GET, HEAD`.
 - File names containing characters that must be percent-encoded in a URL (`%`, `#`, `?`, spaces, non-ASCII) are matched in their encoded form (`/100%25.txt` serves `100%.txt`), as are optionally-encoded ones like `+` (`%2B`), in either hex case. An encoded slash (`%2F`) never matches a file in a subdirectory.
 - Dotfiles under `static/` (any path segment starting with `.`) are not embedded in the executable or served, except under `.well-known/`.
@@ -211,9 +219,9 @@ hardlinks, editing an adapter source file breaks the link and the fixture would 
 against a stale copy. The helper detects this and tells you to run
 `rm -rf node_modules/.bun/svelte-kit-bun@root && bun install`.
 
-CI (`.github/workflows/test.yml`) runs the typecheck plus both projects on the pinned Bun
-version the suite is verified against and on `latest`, so upstream drift is visible
-without breaking the pinned job.
+CI (`.github/workflows/test.yml`) runs the typecheck, the linter and both projects on the
+pinned Bun versions the suite is verified against and on `latest`, so upstream drift is
+visible without breaking the pinned jobs.
 
 ## License
 

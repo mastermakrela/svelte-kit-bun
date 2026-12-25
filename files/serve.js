@@ -115,8 +115,10 @@ export function read_config(
 	 */
 	const read_env = (name) => env[`${env_prefix}${name}`] || ENV_DEFAULTS[name];
 
-	const port = Number(read_env('PORT'));
-	if (!Number.isInteger(port) || port < 0 || port > 65535) {
+	const port_value = read_env('PORT');
+	const port = Number(port_value);
+	// `Number(' ')` is 0, which would bind a random port
+	if (!/^\s*\d+\s*$/.test(port_value) || port > 65535) {
 		throw new Error(`${env_prefix}PORT must be an integer between 0 and 65535`);
 	}
 
@@ -286,7 +288,8 @@ export function create_file_map({ app_path, mime_types, client_assets, prerender
 	 */
 	const to_asset = (key, raw) => ({
 		...raw,
-		type: mime_type(key, mime_types),
+		// not from `key`: a prerendered page at `/docs/config.json` is an HTML file
+		type: mime_type(raw.file, mime_types),
 		cache_control: key.startsWith(immutable_prefix) ? IMMUTABLE_CACHE_CONTROL : undefined
 	});
 
@@ -407,10 +410,16 @@ export async function start({
 		);
 	}
 
+	// Bun < 1.4 stops applying `maxRequestBodySize` to a chunked body once the request is
+	// copied onto the public origin below
+	const limit_chunked = Bun.semver.order(Bun.version, '1.4.0') < 0;
+
 	/** @type {(request: Request, srv: import('bun').Server<unknown>) => Promise<Response>} */
 	const fetch = async (request, srv) => {
 		try {
-			const url = new URL(request.url);
+			// `request.url` is only a path when the request has no `Host`
+			const url = URL.parse(request.url);
+			if (!url) return bad_origin(`invalid request URL '${request.url}'`);
 			const pathname = decode_pathname(url.pathname);
 
 			// Static assets are a closed set decided at boot — served before origin
@@ -428,21 +437,32 @@ export async function start({
 					port_header
 				});
 			} catch (err) {
-				const message = err instanceof Error ? err.message : String(err);
-				process.stderr.write(`adapter-bun: Could not determine request origin: ${message}\n`);
-				return new Response('Bad Request', { status: 400 });
+				return bad_origin(err instanceof Error ? err.message : String(err));
 			}
 
-			const final_request =
+			let final_request =
 				url.origin === effective_origin
 					? request
 					: new Request(`${effective_origin}${url.pathname}${url.search}`, request);
+
+			let too_large = false;
+			if (limit_chunked && final_request.body && !request.headers.has('content-length')) {
+				final_request = new Request(
+					final_request,
+					/** @type {RequestInit} */ ({
+						body: limit_body(final_request.body, body_size_limit, () => (too_large = true)),
+						duplex: 'half'
+					})
+				);
+			}
 
 			const response = await server.respond(final_request, {
 				platform: { server: srv },
 				getClientAddress: () =>
 					get_client_address(request, srv, address_header, xff_depth, env_prefix)
 			});
+
+			if (too_large) return new Response('Payload Too Large', { status: 413 });
 
 			// Reverse proxies such as nginx buffer responses by default (ignoring
 			// `cache-control`), which breaks streaming responses like server-sent events.
@@ -522,6 +542,37 @@ export async function start({
 	});
 
 	return bun_server;
+}
+
+/**
+ * Pass a request body through, failing it once it turns out larger than `limit` bytes.
+ *
+ * @param {ReadableStream<Uint8Array>} body
+ * @param {number} limit
+ * @param {() => void} on_exceeded
+ * @returns {ReadableStream<Uint8Array>}
+ */
+function limit_body(body, limit, on_exceeded) {
+	let size = 0;
+	return body.pipeThrough(
+		new TransformStream({
+			transform(chunk, controller) {
+				size += chunk.byteLength;
+				if (size > limit) {
+					on_exceeded();
+					controller.error(new Error(`Request body exceeded ${limit} bytes`));
+				} else {
+					controller.enqueue(chunk);
+				}
+			}
+		})
+	);
+}
+
+/** @param {string} reason */
+function bad_origin(reason) {
+	process.stderr.write(`adapter-bun: Could not determine request origin: ${reason}\n`);
+	return new Response('Bad Request', { status: 400 });
 }
 
 /**
@@ -615,9 +666,11 @@ export function resolve_origin(
 		}
 	}
 
+	// the host keeps the port the browser sent; PORT_HEADER only fills in a missing one
+	const authority = port && !/:\d*$/.test(host) ? `${host}:${port}` : host;
 	// parsed here, inside the caller's 400 handling, so e.g. a port above 65535 is a bad
 	// request; `.origin` also canonicalizes case and default ports for the caller's comparison
-	return new URL(port ? `${protocol}://${host}:${port}` : `${protocol}://${host}`).origin;
+	return new URL(`${protocol}://${authority}`).origin;
 }
 
 /**
@@ -655,12 +708,12 @@ export function decode_pathname(pathname) {
  * in which case `Bun.file(...).type` is used as the fallback. Text and JSON types are
  * declared UTF-8, as upstream adapter-bun's `Bun.file(...).type` does for the common ones.
  *
- * @param {string} url_path
+ * @param {string} path
  * @param {Record<string, string>} mime_types  `builder.mimeTypes`
  * @returns {string | undefined}
  */
-export function mime_type(url_path, mime_types) {
-	const filename = url_path.slice(url_path.lastIndexOf('/') + 1);
+export function mime_type(path, mime_types) {
+	const filename = path.slice(path.lastIndexOf('/') + 1);
 	const dot = filename.lastIndexOf('.');
 	if (dot === -1) return undefined;
 
@@ -680,7 +733,9 @@ export function mime_type(url_path, mime_types) {
  * @returns {string}
  */
 export function relative_pathname(from, to) {
-	const segment = to.replace(/\/$/, '').split('/').at(-1);
+	// `to` is decoded, and a `Location` header can only hold Latin-1 characters; escapes Kit
+	// left in place (`%23`, `%25`) stay as they are
+	const segment = encodeURI(to).replaceAll('%25', '%').replace(/\/$/, '').split('/').at(-1);
 
 	// The prefix prevents a colon in the segment from being interpreted as a URL scheme.
 	return from.endsWith('/') ? `../${segment}` : `./${segment}/`;
@@ -731,7 +786,9 @@ export function parse_as_bytes(value, env_name) {
 			M: 1024 * 1024,
 			G: 1024 * 1024 * 1024
 		}[value[value.length - 1]?.toUpperCase() ?? ''] ?? 1;
-	const numeric = Number(multiplier !== 1 ? value.substring(0, value.length - 1) : value);
+	const digits = multiplier !== 1 ? value.substring(0, value.length - 1) : value;
+	// `Number('')` is 0, which would turn `BODY_SIZE_LIMIT=K` into a 413 for every body
+	const numeric = Number(digits.trim() || NaN);
 	// `Infinity` is allowed: it disables the limit, as SvelteKit's own 413 message suggests
 	if (Number.isNaN(numeric) || numeric < 0) {
 		throw new Error(
@@ -850,6 +907,9 @@ export function make_asset_handler({
 		if (content_type) headers['content-type'] = content_type;
 		if (content_encoding) headers['content-encoding'] = content_encoding;
 
+		// before `Range`, which only GET defines (RFC 9110 §14.2)
+		if (method === 'HEAD') return new Response(null, { headers });
+
 		const range_header = request.headers.get('range');
 		// a stale `If-Range` validator means the client's partial copy is of an older
 		// representation, so it gets the whole current one instead of a range
@@ -878,12 +938,20 @@ export function make_asset_handler({
 
 				headers['content-range'] = `bytes ${start}-${end}/${serve_size}`;
 				headers['content-length'] = String(end - start + 1);
-				const body = method === 'HEAD' ? null : serve_file.slice(start, end + 1);
-				return new Response(body, { status: 206, headers });
+				return new Response(serve_file.slice(start, end + 1), { status: 206, headers });
 			}
 		}
 
-		const body = method === 'HEAD' ? null : serve_file;
+		// Bun < 1.5 applies `Range` to an on-disk file body by itself and ignores `If-Range`,
+		// which would mix two versions of the file on the client. A piped stream is sent as it is,
+		// but loses `content-length`, so embedded files, which Bun leaves alone, don't use it
+		const body =
+			range_header &&
+			if_range &&
+			Bun.semver.order(Bun.version, '1.5.0') < 0 &&
+			!Bun.embeddedFiles.length
+				? serve_file.stream().pipeThrough(new TransformStream())
+				: serve_file;
 		return new Response(body, { headers });
 	};
 }
