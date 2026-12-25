@@ -44,7 +44,7 @@ export function hide_bun_marker_section(exe) {
 	const unrecognized = trailing.filter((s) => s.info.name !== '.bun');
 	if (unrecognized.length > 0) {
 		throw new Error(
-			'@sveltejs/adapter-bun: unrecognized section(s) after the resource section ' +
+			'svelte-kit-bun: unrecognized section(s) after the resource section ' +
 				`(${unrecognized.map((s) => s.info.name).join(', ')}). This adapter's Windows ` +
 				'icon/metadata post-processing only knows how to handle the `.bun` marker section ' +
 				"from the Bun version it was verified against — the compiled executable's layout " +
@@ -75,7 +75,7 @@ function parse_version(version) {
 		parts.every((p) => Number.isInteger(p) && p >= 0 && p <= 0xffff);
 	if (!valid) {
 		throw new Error(
-			`@sveltejs/adapter-bun: invalid \`windows.version\` "${version}" — expected up to ` +
+			`svelte-kit-bun: invalid \`windows.version\` "${version}" — expected up to ` +
 				'4 dot-separated integers between 0 and 65535, e.g. "1.2.3.4".'
 		);
 	}

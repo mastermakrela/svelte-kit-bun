@@ -1,5 +1,5 @@
 {
-	"name": "adapter-bun-test-basic",
+	"name": "svelte-kit-bun-test-basic",
 	"private": true,
 	"version": "0.0.0",
 	"type": "module",

@@ -23,7 +23,7 @@ function to_array_buffer(buf: Buffer): ArrayBuffer {
 
 /**
  * Real, unmocked coverage for `apply_windows_branding`: this cross-compiles an
- * actual `bun-windows-x64` executable (the same layout `@sveltejs/adapter-bun`
+ * actual `bun-windows-x64` executable (the same layout `svelte-kit-bun`
  * produces), patches it, and re-parses the result to confirm the icon/version
  * resources genuinely changed and the `.bun` marker + embedded payload Bun
  * relies on at runtime survived byte-for-byte. It does NOT run the resulting

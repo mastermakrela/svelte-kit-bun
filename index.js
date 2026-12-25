@@ -81,13 +81,13 @@ export default function plugin(opts = {}) {
 	} = opts;
 
 	return {
-		name: '@sveltejs/adapter-bun',
+		name: 'svelte-kit-bun',
 
 		/** @param {import('@sveltejs/kit').Builder} builder */
 		async adapt(builder) {
 			if (typeof globalThis.Bun === 'undefined') {
 				throw new Error(
-					'@sveltejs/adapter-bun: Bun runtime not detected. ' +
+					'svelte-kit-bun: Bun runtime not detected. ' +
 						'Invoke your build under Bun (e.g. `bun run build`).'
 				);
 			}
@@ -238,7 +238,7 @@ export default function plugin(opts = {}) {
 
 			if (windows && !build_jobs.some((job) => is_windows_target(job.target))) {
 				builder.log.warn(
-					'@sveltejs/adapter-bun: `windows` option was set but no Windows target is being built; ignoring.'
+					'svelte-kit-bun: `windows` option was set but no Windows target is being built; ignoring.'
 				);
 			}
 
@@ -278,7 +278,7 @@ export default function plugin(opts = {}) {
 							builder.log.error(msg.message);
 						}
 						throw new Error(
-							`@sveltejs/adapter-bun: Bun.build --compile failed${target ? ` for ${target}` : ''}`
+							`svelte-kit-bun: Bun.build --compile failed${target ? ` for ${target}` : ''}`
 						);
 					}
 
@@ -297,9 +297,7 @@ export default function plugin(opts = {}) {
 						if (windows.icon) {
 							const icon_file = Bun.file(windows.icon);
 							if (!(await icon_file.exists())) {
-								throw new Error(
-									`@sveltejs/adapter-bun: \`windows.icon\` file not found: ${windows.icon}`
-								);
+								throw new Error(`svelte-kit-bun: \`windows.icon\` file not found: ${windows.icon}`);
 							}
 							icon_bytes = await icon_file.arrayBuffer();
 						}
@@ -309,7 +307,7 @@ export default function plugin(opts = {}) {
 						await Bun.write(compiled_path, patched);
 
 						builder.log.warn(
-							`@sveltejs/adapter-bun: \`windows\` icon/metadata for ${basename(compiled_path)} ` +
+							`svelte-kit-bun: \`windows\` icon/metadata for ${basename(compiled_path)} ` +
 								`was embedded via post-processing, not Bun's own mechanism, because Bun ignores ` +
 								`\`compile.windows\` when cross-compiling from ${process.platform}. This has been ` +
 								'verified structurally (resource content, section table, PE checksum) but not by ' +
@@ -328,7 +326,7 @@ export default function plugin(opts = {}) {
 					pkg = await pkg_file.json();
 				} catch (err) {
 					builder.log.warn(
-						`@sveltejs/adapter-bun: could not parse package.json to check for native addons: ${err}`
+						`svelte-kit-bun: could not parse package.json to check for native addons: ${err}`
 					);
 					pkg = null;
 				}
@@ -341,7 +339,7 @@ export default function plugin(opts = {}) {
 					const offenders = NATIVE_ADDON_PACKAGES.filter((name) => name in combined);
 					if (offenders.length > 0) {
 						builder.log.warn(
-							`@sveltejs/adapter-bun: detected ${offenders.join(', ')} in dependencies. ` +
+							`svelte-kit-bun: detected ${offenders.join(', ')} in dependencies. ` +
 								'N-API native addons cannot be embedded in a Bun single-file ' +
 								'executable and will fail at runtime.'
 						);

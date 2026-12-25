@@ -2,7 +2,7 @@
 
 **Experimental.** Adapter for SvelteKit apps that compiles the app into a [Bun single-file executable](https://bun.com/docs/bundler/executables). All static, prerendered, and server assets are embedded into the binary — the resulting file runs standalone with no external dependencies.
 
-This is a community package, not the official [`@sveltejs/adapter-bun`](https://svelte.dev/docs/kit/adapter-bun), although its log messages still use that name.
+This is a community package, not the official [`@sveltejs/adapter-bun`](https://svelte.dev/docs/kit/adapter-bun).
 
 ## Requirements
 

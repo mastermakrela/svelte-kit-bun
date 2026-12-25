@@ -44,7 +44,7 @@ export const SUPPORTED_ENV_VARS = new Set(Object.keys(ENV_DEFAULTS));
 export const UNSUPPORTED_ENV_VARS = new Map([
 	[
 		'IDLE_TIMEOUT',
-		"in adapter-node this shuts the process down after a period with no requests, which only applies under systemd socket activation — a feature adapter-bun doesn't implement. For Bun.serve's per-connection idle timeout use CONNECTION_IDLE_TIMEOUT"
+		"in adapter-node this shuts the process down after a period with no requests, which only applies under systemd socket activation — a feature svelte-kit-bun doesn't implement. For Bun.serve's per-connection idle timeout use CONNECTION_IDLE_TIMEOUT"
 	],
 	[
 		'KEEP_ALIVE_TIMEOUT',
@@ -72,7 +72,7 @@ export function validate_env(env, env_prefix, warn) {
 		const prefixed = `${env_prefix}${name}`;
 		if (env[prefixed] === undefined) continue;
 
-		const message = `${prefixed} is not supported by @sveltejs/adapter-bun: ${reason}`;
+		const message = `${prefixed} is not supported by svelte-kit-bun: ${reason}`;
 		// Without a prefix the variable may well belong to something else in the
 		// environment, so warn rather than refusing to boot.
 		if (env_prefix) throw new Error(message);
@@ -102,7 +102,7 @@ export function validate_env(env, env_prefix, warn) {
 export function read_config(
 	env,
 	env_prefix = '',
-	warn = (message) => process.stderr.write(`adapter-bun: ${message}\n`)
+	warn = (message) => process.stderr.write(`svelte-kit-bun: ${message}\n`)
 ) {
 	validate_env(env, env_prefix, warn);
 
@@ -354,7 +354,7 @@ export function remove_stale_socket(path) {
 }
 
 /**
- * Runtime for adapter-bun. Invoked from the codegen-emitted entry.js with the
+ * Runtime for svelte-kit-bun. Invoked from the codegen-emitted entry.js with the
  * SvelteKit server instance, build metadata, and asset maps already resolved to
  * $bunfs paths.
  *
@@ -481,7 +481,7 @@ export async function start({
 			return response;
 		} catch (err) {
 			process.stderr.write(
-				`adapter-bun: unhandled error for ${request.method} ${request.url}: ${
+				`svelte-kit-bun: unhandled error for ${request.method} ${request.url}: ${
 					err instanceof Error ? (err.stack ?? err.message) : err
 				}\n`
 			);
@@ -527,7 +527,7 @@ export async function start({
 			try {
 				await Promise.race([graceful, force]);
 			} catch (err) {
-				process.stderr.write(`adapter-bun: error during shutdown: ${err}\n`);
+				process.stderr.write(`svelte-kit-bun: error during shutdown: ${err}\n`);
 			}
 			// Mirrors upstream adapter-node: emitted once, after the server has
 			// stopped accepting connections (gracefully or forced after
@@ -571,7 +571,7 @@ function limit_body(body, limit, on_exceeded) {
 
 /** @param {string} reason */
 function bad_origin(reason) {
-	process.stderr.write(`adapter-bun: Could not determine request origin: ${reason}\n`);
+	process.stderr.write(`svelte-kit-bun: Could not determine request origin: ${reason}\n`);
 	return new Response('Bad Request', { status: 400 });
 }
 
