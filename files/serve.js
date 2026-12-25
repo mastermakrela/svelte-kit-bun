@@ -735,10 +735,7 @@ export function mime_type(path, mime_types) {
 export function relative_pathname(from, to) {
 	// `to` is decoded, and a `Location` header can only hold Latin-1 characters; escapes Kit
 	// left in place (`%23`, `%25`) stay as they are
-	const segment = /** @type {string} */ (to.replace(/\/$/, '').split('/').at(-1))
-		.split('%')
-		.map(encodeURI)
-		.join('%');
+	const segment = encodeURI(to).replaceAll('%25', '%').replace(/\/$/, '').split('/').at(-1);
 
 	// The prefix prevents a colon in the segment from being interpreted as a URL scheme.
 	return from.endsWith('/') ? `../${segment}` : `./${segment}/`;
@@ -791,7 +788,7 @@ export function parse_as_bytes(value, env_name) {
 		}[value[value.length - 1]?.toUpperCase() ?? ''] ?? 1;
 	const digits = multiplier !== 1 ? value.substring(0, value.length - 1) : value;
 	// `Number('')` is 0, which would turn `BODY_SIZE_LIMIT=K` into a 413 for every body
-	const numeric = digits.trim() === '' ? NaN : Number(digits);
+	const numeric = Number(digits.trim() || NaN);
 	// `Infinity` is allowed: it disables the limit, as SvelteKit's own 413 message suggests
 	if (Number.isNaN(numeric) || numeric < 0) {
 		throw new Error(
@@ -910,12 +907,14 @@ export function make_asset_handler({
 		if (content_type) headers['content-type'] = content_type;
 		if (content_encoding) headers['content-encoding'] = content_encoding;
 
+		// before `Range`, which only GET defines (RFC 9110 §14.2)
+		if (method === 'HEAD') return new Response(null, { headers });
+
 		const range_header = request.headers.get('range');
 		// a stale `If-Range` validator means the client's partial copy is of an older
 		// representation, so it gets the whole current one instead of a range
 		const if_range = request.headers.get('if-range');
-		// RFC 9110 §14.2: only GET defines range handling
-		if (method === 'GET' && range_header && (!if_range || if_range === serve_etag)) {
+		if (range_header && (!if_range || if_range === serve_etag)) {
 			const match = /^bytes=(\d*)-(\d*)$/.exec(range_header);
 
 			if (match && (match[1] || match[2])) {
@@ -949,11 +948,10 @@ export function make_asset_handler({
 		const body =
 			range_header &&
 			if_range &&
-			method === 'GET' &&
 			Bun.semver.order(Bun.version, '1.5.0') < 0 &&
 			!Bun.embeddedFiles.length
 				? serve_file.stream().pipeThrough(new TransformStream())
 				: serve_file;
-		return new Response(method === 'HEAD' ? null : body, { headers });
+		return new Response(body, { headers });
 	};
 }

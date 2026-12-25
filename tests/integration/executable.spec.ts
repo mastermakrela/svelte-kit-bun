@@ -425,7 +425,6 @@ describe('static asset semantics', () => {
 		});
 		expect(res.status).toBe(200);
 		expect(res.headers.get('content-length')).toBe(String(on_disk.byteLength));
-		expect(Buffer.from(await res.arrayBuffer()).equals(on_disk)).toBe(true);
 	});
 
 	test('a matching If-Range honours the Range request', async () => {

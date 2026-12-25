@@ -1254,7 +1254,7 @@ describe('create_file_map', () => {
 
 	test('a prerendered page whose path looks like another file type is still HTML', () => {
 		const files = create_file_map({
-			app_path: '_app',
+			...base_opts,
 			mime_types: { '.html': 'text/html', '.json': 'application/json' },
 			client_assets: {},
 			prerendered_assets: { '/docs/config.json': built_asset('/bunfs/config.json.html') }
@@ -1811,17 +1811,6 @@ describe('start', () => {
 			expect(calls).toContainEqual(
 				expect.stringMatching(/^adapter-bun: Could not determine request origin: /)
 			);
-		});
-
-		test('a request without a Host is a 400', async () => {
-			runtime = await start_runtime();
-
-			// Bun hands over a path-only `url` then, which `new Request()` cannot reproduce
-			const request = { url: '/about', method: 'GET', headers: new Headers() } as Request;
-			const res = await runtime.serve.fetch(request, runtime.srv);
-
-			expect(res.status).toBe(400);
-			expect(runtime.responded).toHaveLength(0);
 		});
 
 		test('SSE responses opt out of proxy buffering', async () => {

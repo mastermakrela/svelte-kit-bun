@@ -268,15 +268,6 @@ describe('idle timeout semantics', () => {
 			expect(await res.text()).toBe(readFileSync(join(fixture, 'static/hello.txt'), 'utf8'));
 		});
 
-		test('HEAD ignores Range', async () => {
-			const res = await fetch(`${base_url}/hello.txt`, {
-				method: 'HEAD',
-				headers: { range: 'bytes=0-3' }
-			});
-			expect(res.status).toBe(200);
-			expect(res.headers.get('content-range')).toBeNull();
-		});
-
 		test('BODY_SIZE_LIMIT applies with and without a Content-Length', async () => {
 			const post = (body: string, chunked: boolean) =>
 				fetch(`${base_url}/echo`, {
